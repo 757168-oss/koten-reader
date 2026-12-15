@@ -8,7 +8,8 @@ async function boot(){
   startReader(books,createTeacherServices(books,settings));return;
  }
  const index=await json('works/index.json'),requested=new URLSearchParams(location.hash.slice(1)).get('work'),id=requested||index.works[0]?.id;
- if(!id||!index.works.some(work=>work.id===id))throw Error('指定された作品が見つかりません。配布されたURLを確認してください。');
+ if(!index.works.length){const main=document.querySelector('main');main.replaceChildren();const title=document.createElement('h1'),message=document.createElement('p');title.textContent='教材はまだ公開されていません';message.textContent='先生から案内された教材のURLを開いてください。';main.append(title,message);document.querySelector('.library').hidden=true;document.querySelector('.reading-dock').hidden=true;document.title='しるべ — 生徒用';return;}
+ if(!id||!index.works.some(work=>work.id===id))throw Error('この教材は公開されていません。先生から案内されたURLを確認してください。');
  const work=await json('works/'+encodeURIComponent(id)+'.json');let unavailable=false,storage;
  try{storage=localStorage;}catch{unavailable=true;storage={getItem(){return null;},setItem(){throw Error('Storage disabled');}};}
  const learner=createLearnerStorage(storage,()=>{unavailable=true;const label=document.getElementById('storage-label');if(label)label.textContent='このブラウザでは学習リストを保存できません。画面を開いている間だけ利用できます。';});

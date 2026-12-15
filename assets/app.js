@@ -39,9 +39,15 @@ function showSection(index,noteId){
 }
 function moveSection(index){showSection(index);const card=document.querySelector('.reading-card');card.scrollIntoView({block:'start'});card.focus({preventScroll:true});}
 
-function navigation(){$('books').innerHTML=books.map(b=>'<button class="book '+(b.id===current.id?'active':'')+'" data-book="'+esc(b.id)+'" '+(b.id===current.id?'aria-current="page"':'')+'><span class="book-icon" aria-hidden="true">'+(b.subject==='古文'?'古':'漢')+'</span><span class="book-name">'+esc(b.title)+'</span></button>').join('');}
+function emptyView(){
+ current=null;active=null;selected=null;sectionList=[];navigation();
+ let empty=$('empty-materials');if(!empty){empty=document.createElement('section');empty.id='empty-materials';empty.className='empty-materials';empty.innerHTML='<h1>教材はまだありません</h1><p>右上の「教材を取り込む」から、授業で使う本文を登録してください。</p>';document.querySelector('main').prepend(empty);}empty.hidden=false;
+ document.querySelector('.workspace').hidden=true;$('teacher-config').hidden=true;$('teacher-tools').hidden=true;document.querySelector('.reading-dock').hidden=true;$('source').textContent='';$('student-preview').hidden=true;
+ for(const id of ['copy-student-link','edit-work-info','edit-kunten','prepare-analysis','delete-work'])if($(id))$(id).disabled=true;
+}
+function navigation(){$('books').innerHTML=books.map(b=>'<button class="book '+(b.id===current?.id?'active':'')+'" data-book="'+esc(b.id)+'" '+(b.id===current?.id?'aria-current="page"':'')+'><span class="book-icon" aria-hidden="true">'+(b.subject==='古文'?'古':'漢')+'</span><span class="book-name">'+esc(b.title)+'</span></button>').join('');}
 function paintText(){const section=currentSection();const paper=$('text');paper.dataset.subject=current.subject;paper.style.height=(section.extraHeight||current.verticalCache?.height)?(section.extraHeight||current.verticalCache.height)+'px':'';paper.replaceChildren(renderVerticalRange(current,section.start,section.end));}
-function openBook(id,noteId){services.saveReviews(reviewEntries);current=books.find(b=>b.id===id)||books[0];active=null;selected=null;sectionList=sourcePagesFor(current);synchronizeReviewRanges();navigation();$('subject').textContent=current.subject;$('title').textContent=current.title;$('student-work-title').textContent=current.title;$('student-preview').href=services.previewUrl(current.id);$('meta').textContent=current.meta||'追加した本文 ／ 区切りは仮設定です';$('source').innerHTML=/^https?:\/\//.test(current.source||'')?'<span>原文：<a href="'+esc(current.source)+'" target="_blank" rel="noopener noreferrer">'+esc(current.title==='鴻門之会'?'史記':current.title)+' ↗</a>（字体・句読点を調整）</span>':'自分の教材';const targetNote=current.notes.find(n=>n.id===noteId);const targetPage=targetNote?pageForNote(targetNote):0;showSection(targetPage<0?0:targetPage,noteId);}
+function openBook(id,noteId){services.saveReviews(reviewEntries);current=books.find(b=>b.id===id)||books[0];active=null;selected=null;if(!current){emptyView();return;}if($('empty-materials'))$('empty-materials').hidden=true;$('student-preview').hidden=!isTeacher();document.querySelector('.reading-dock').hidden=false;for(const id of ['copy-student-link','edit-work-info','edit-kunten','prepare-analysis','delete-work'])if($(id))$(id).disabled=false;sectionList=sourcePagesFor(current);synchronizeReviewRanges();navigation();$('subject').textContent=current.subject;$('title').textContent=current.title;$('student-work-title').textContent=current.title;$('student-preview').href=services.previewUrl(current.id);$('meta').textContent=current.meta||'追加した本文 ／ 区切りは仮設定です';$('source').innerHTML=/^https?:\/\//.test(current.source||'')?'<span>原文：<a href="'+esc(current.source)+'" target="_blank" rel="noopener noreferrer">'+esc(current.title==='鴻門之会'?'史記':current.title)+' ↗</a>（字体・句読点を調整）</span>':'自分の教材';const targetNote=current.notes.find(n=>n.id===noteId);const targetPage=targetNote?pageForNote(targetNote):0;showSection(targetPage<0?0:targetPage,noteId);}
 function choose(note){if(!isTeacher()&&!studentNoteEnabled(note)){closeNote();return;}panelMode='note';const targetPage=pageForNote(note);if(targetPage>=0&&targetPage!==pageIndex){showSection(targetPage,note.id);return;}active=note;selected={start:note.start,end:note.end};paintText();renderNote();}
 function renderMorphTable(quote,parts){return '<div class="selected-label">選択した範囲の品詞分解</div><h3 class="selected-word range-word">'+esc(quote)+'</h3><div class="morph-table-wrap"><table class="morph-table"><thead><tr><th scope="col">単語</th><th scope="col">品詞・働き</th><th scope="col">活用形</th><th scope="col">意味</th></tr></thead><tbody>'+parts.map(n=>'<tr><td><button class="morph-word" data-note="'+esc(n.id)+'">'+esc(n.quote)+'</button></td><td>'+esc(n.pos==='漢文の語'?n.facts[0][1]:n.pos)+'</td><td>'+esc(n.form||'—')+'</td><td>'+esc(n.meaning)+'</td></tr>').join('')+'</tbody></table></div>';}
 function renderLegacyNote(){const visible=!!selected||panelMode==='review'||panelMode==='quiz';$('explanation').hidden=!visible;document.querySelector('.workspace').classList.toggle('has-explanation',visible);if(!visible){$('note').replaceChildren();return;}if(panelMode==='review'){renderReview();return;}if(panelMode==='quiz'){renderQuiz();return;}$('panel-label').textContent='ことばの解説';$('note-close').setAttribute('aria-label','解説を閉じる');const n=active;$('note-footer').textContent=current.custom?'自分で登録した解説を表示します':'この本文のために用意した解説を表示しています';document.querySelectorAll('[data-note]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.note===n?.id)));if(!n){const q=selected?current.text.slice(selected.start,selected.end):'';const parts=current.notes.filter(x=>x.analysis==='morph'&&x.start<selected.end&&x.end>selected.start).sort((a,b)=>a.start-b.start);if(parts.length){$('note').innerHTML=renderMorphTable(q,parts);appendReviewActions();return;}$('note').innerHTML=`<div class="selected-label">${q?'選択した箇所':'ことばを選ぶ'}</div><h3 class="selected-word">${q?esc(q):'どこが気になりますか？'}</h3><p class="empty-copy">${q?'この範囲に対応する解説は、まだ登録されていません。別の語句を選んでください。':'本文の語句をタップ、または範囲選択すると、ここに解説が表示されます。'}</p>${q&&isTeacher()?'<button class="btn primary" id="add-annotation">＋ この箇所に解説を登録</button>':''}`;appendReviewActions();return;}
@@ -170,7 +176,7 @@ function applyRole(){
  $('import-open').hidden=!teacher;$('student-preview').hidden=!teacher;
  $('learning-controls').hidden=teacher;$('student-toolbar').hidden=teacher;document.querySelector('.library').hidden=!teacher;
  for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
- const routed=routeParams().get('work');if(routed&&routed!==current.id&&books.some(book=>book.id===routed))openBook(routed);else showSection(pageIndex);
+ if(!current){emptyView();return;}const routed=routeParams().get('work');if(routed&&routed!==current.id&&books.some(book=>book.id===routed))openBook(routed);else showSection(pageIndex);
 }
 function updateCategory(noteId,kind){
  if(!isTeacher()||!['word','grammar'].includes(kind))return;
@@ -308,7 +314,7 @@ function buildVerticalPages(book,width,height){
  return result;
 }
 function fitVerticalPages(){
- clearTimeout(verticalFitTimer);verticalFitTimer=null;if(verticalFitting)return;
+ clearTimeout(verticalFitTimer);verticalFitTimer=null;if(verticalFitting||!current)return;
  const paper=$('text');if(!paper.getClientRects().length||!paper.clientWidth)return;
  verticalFitting=true;
  try{
@@ -528,6 +534,6 @@ document.addEventListener('click',event=>{
 
 function synchronizeReviewRanges(){for(const item of reviewEntries){if(item.bookId!==current.id)continue;const note=current.notes.find(note=>note.id===item.noteId);if(note){item.start=note.start;item.end=note.end;item.quote=note.quote;item.meaning=note.meaning;item.kind=categoryFor(note);item.title=reviewTitle(item.kind,note);const page=pageForNote(note);if(page>=0)item.page=page;}}services.saveReviews(reviewEntries);}
 services.installEditor?.({getCurrent:()=>current,books,openBook,paintText,renderNote,renderTeacherConfig,choose,getActive:()=>active,getSelected:()=>selected,scheduleVerticalFit,toast});
-openBook(routeParams().get('work')||books[0].id);applyRole();requestAnimationFrame(fitVerticalPages);
+openBook(routeParams().get('work')||books[0]?.id);applyRole();requestAnimationFrame(fitVerticalPages);
 
 }
