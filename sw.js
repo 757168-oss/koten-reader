@@ -1,5 +1,5 @@
 const SCOPE=new URL(self.registration.scope).pathname;
-const ASSETS='shirube-assets:'+SCOPE+':15d78df394e8ea97';
+const ASSETS='shirube-assets:'+SCOPE+':9a07c2eab9949ed7';
 const DATA='shirube-work-data-v1:'+SCOPE;
 const FILES=['./','assets/app.js','assets/app.css','assets/bootstrap.js','assets/learner-storage.js','assets/student-data.js'].map(path=>new URL(path,self.registration.scope).href);
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(ASSETS);await cache.addAll(FILES.map(url=>new Request(url,{cache:'reload'})));await self.skipWaiting();})()));
