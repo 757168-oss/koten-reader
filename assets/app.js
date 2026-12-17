@@ -39,6 +39,19 @@ export function sliceFormattedPart(part,start,end){
  return {...part,text:part.text.slice(start,end),emphasis:(part.emphasis||[]).filter(run=>run.start<end&&run.end>start).map(run=>({...run,start:Math.max(run.start,start)-start,end:Math.min(run.end,end)-start}))};
 }
 
+// 確認問題でも、要約やリスト登録時の控えではなく現在の解説全体を使う。
+export function renderQuizAnswer(note,item={}){
+ const source=note??{meaning:item.meaning},sections=[];
+ const section=(label,html)=>'<section class="quiz-answer-section"><h5>'+inlineEscape(label)+'</h5>'+html+'</section>';
+ const paragraph=value=>'<p>'+formatInlineHTML(value)+'</p>';
+ if(source.meaning)sections.push(section('この文での意味',paragraph(source.meaning)));
+ if(source.detail)sections.push(section('読み解くポイント',paragraph(source.detail)));
+ if(source.facts?.length)sections.push(section('文法・句法の情報','<dl class="facts quiz-answer-facts">'+source.facts.map(([label,value])=>'<dt>'+inlineEscape(label)+'</dt><dd>'+formatInlineHTML(value)+'</dd>').join('')+'</dl>'));
+ if(source.otherMeanings?.length)sections.push(section('ほかの意味・用法',source.otherMeanings.map(alternative=>'<div class="quiz-other-meaning">'+(alternative.term?'<h6>構成語「'+inlineEscape(alternative.term)+'」</h6>':'')+paragraph(alternative.meaning)+(alternative.usage?'<p class="quiz-usage">'+formatInlineHTML(alternative.usage)+'</p>':'')+'</div>').join('')));
+ if(source.evidence)sections.push(section('手がかり',paragraph(source.evidence)));
+ return (item.kind==='grammar'&&item.title?'<p class="quiz-answer-title">'+inlineEscape(item.title)+'</p>':'')+(source.reading?'<p class="quiz-answer-reading">読み：'+inlineEscape(source.reading)+'</p>':'')+sections.join('');
+}
+
 export function startReader(books,services){
 'use strict';
 const $=id=>document.getElementById(id);
@@ -260,9 +273,8 @@ function renderStandardQuiz(){
  const note=current.notes.find(n=>n.id===item.noteId);
  $('panel-label').textContent='問題で確認';$('note-close').setAttribute('aria-label','問題を閉じる');
  $('note-footer').textContent='リストから外すかどうかは、自分で選びます';
- const facts=(note?.facts||[]).filter(([key])=>['句法','文法','接続','活用形','形','訓読','Aに当たる語','Bに当たる語'].includes(key));
- const answer=(item.kind==='grammar'?'<p class="quiz-answer-title">'+esc(item.title)+'</p>':'')+'<p class="meaning">'+formatInlineHTML(item.meaning)+'</p>'+(facts.length?'<dl class="facts quiz-answer-facts">'+facts.map(([key,value])=>'<dt>'+esc(key)+'</dt><dd>'+esc(value)+'</dd>').join('')+'</dl>':'');
- $('note').innerHTML='<button type="button" class="quiz-back" data-quiz-back>← 一覧に戻る</button><div class="quiz-meta">'+esc(current.title)+' · '+(item.page+1)+'ページ · '+kindName(item.kind)+'</div><h3 class="quiz-question">'+esc(quizQuestion(item,note))+'</h3><blockquote class="review-context quiz-context">'+esc(item.context)+'</blockquote>'+(quizState.revealed?'<div class="quiz-response"><span>自分の答え</span><p>'+esc(quizState.answer||'頭の中で答えた')+'</p></div><div class="quiz-answer"><div class="section-label">答えの例</div>'+answer+'</div><div class="quiz-decision"><p>答えを確認して、自分で選んでください。</p><button type="button" class="btn primary" data-quiz-understood>もう大丈夫なのでリストから外す</button><button type="button" class="btn" data-quiz-keep>まだ残す</button></div>':'<form id="quiz-answer-form"><label class="quiz-input-label" for="quiz-answer-input">自分の答え（書かずに考えても大丈夫です）</label><textarea id="quiz-answer-input" name="answer" class="quiz-answer-input" maxlength="500" rows="3" placeholder="意味や文法を短く答えてみよう"></textarea><button type="submit" class="btn primary">答えを確認する</button></form>');
+ const answer=renderQuizAnswer(note,item);
+ $('note').innerHTML='<button type="button" class="quiz-back" data-quiz-back>← 一覧に戻る</button><div class="quiz-meta">'+esc(current.title)+' · '+(item.page+1)+'ページ · '+kindName(item.kind)+'</div><h3 class="quiz-question">'+esc(quizQuestion(item,note))+'</h3><blockquote class="review-context quiz-context">'+esc(item.context)+'</blockquote>'+(quizState.revealed?'<div class="quiz-response"><span>自分の答え</span><p>'+esc(quizState.answer||'頭の中で答えた')+'</p></div><div class="quiz-answer"><h4 class="quiz-answer-heading">答え・解説</h4>'+answer+'</div><div class="quiz-decision"><p>答えを確認して、自分で選んでください。</p><button type="button" class="btn primary" data-quiz-understood>もう大丈夫なのでリストから外す</button><button type="button" class="btn" data-quiz-keep>まだ残す</button></div>':'<form id="quiz-answer-form"><label class="quiz-input-label" for="quiz-answer-input">自分の答え（書かずに考えても大丈夫です）</label><textarea id="quiz-answer-input" name="answer" class="quiz-answer-input" maxlength="500" rows="3" placeholder="意味や文法を短く答えてみよう"></textarea><button type="submit" class="btn primary">答えを確認する</button></form>');
  $('note').scrollTop=0;
 }
 function startQuiz(index,random=false){
