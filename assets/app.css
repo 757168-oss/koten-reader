@@ -76,3 +76,7 @@ body[data-role="student"] .text .token .source-range.hovered-source{background:v
 body[data-role="student"] .text .token.chosen.selection-partial{background:transparent;text-decoration:none}
 body[data-role="student"] .text .selection-partial .selected-source{background:var(--selection-bg);border-radius:3px;text-decoration:underline;text-decoration-color:var(--selection-line);text-underline-offset:5px}
 .bubble-note-chooser{display:block;margin:0 0 13px;font:600 11px/1.6 var(--sans);color:var(--green)}.bubble-note-chooser select{display:block;width:100%;max-width:100%;min-height:40px;margin-top:5px;padding:7px 9px;border:1px solid #b4c5b8;border-left:5px solid #a96720;border-radius:6px;background:#fffefb;color:var(--ink);font:400 14px/1.5 var(--sans)}.bubble-note-chooser[data-category="word"] select{border-left-color:#49749c}.bubble-note-chooser select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+
+/* 漢文の選択は背景色で示す。親の装飾線がルビ・送り仮名・再読文字に重なるのを防ぐ。 */
+.text[data-subject="漢文"] .token{ text-decoration:none }
+body[data-role="student"] .text[data-subject="漢文"] .token.selection-partial .selected-source{ text-decoration:none }

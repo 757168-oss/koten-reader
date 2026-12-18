@@ -1,6 +1,6 @@
-import {readStudentJSON,prepareOffline} from './student-data.js?v=a219e6ec98ae212c';
-import {startReader} from './app.js?v=a219e6ec98ae212c';
-import {createLearnerStorage} from './learner-storage.js?v=a219e6ec98ae212c';
+import {readStudentJSON,prepareOffline} from './student-data.js?v=e81e832cd72fadc8';
+import {startReader} from './app.js?v=e81e832cd72fadc8';
+import {createLearnerStorage} from './learner-storage.js?v=e81e832cd72fadc8';
 const mode=document.querySelector('meta[name="reader-mode"]').content;
 async function json(url){const response=await fetch(url,{cache:'no-store'});if(!response.ok)throw Error('教材を読み込めませんでした。');return response.json();}
 async function boot(){
