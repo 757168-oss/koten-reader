@@ -64,3 +64,15 @@ body[data-role='teacher'] #text{user-select:text;-webkit-user-select:text;cursor
 
 /* 二度目のタップをズームにせず、スクロールとピンチ操作は許可する。 */
 body[data-role="student"] .text .token[role="button"]{touch-action:manipulation}
+
+/* 選択色は単語・語句が青、文法・句法が橙。選択対象のまとまりは分割しない。 */
+body[data-role="student"] .text .token.chosen[data-selection-category="word"]{--selection-bg:#dceafb;--selection-line:#49749c;text-decoration-color:var(--selection-line)}
+body[data-role="student"] .text .token.chosen[data-selection-category="grammar"]{--selection-bg:#f7dfb9;--selection-line:#a96720;text-decoration-color:var(--selection-line)}
+body[data-role="student"] .text .token:hover{background:transparent}
+body[data-role="student"] .text .token.chosen:not(.selection-partial){background:var(--selection-bg)}
+body[data-role="student"] .text .token[data-hover-category="word"]{--hover-bg:#dceafb}
+body[data-role="student"] .text .token[data-hover-category="grammar"]{--hover-bg:#f7dfb9}
+body[data-role="student"] .text .token .source-range.hovered-source{background:var(--hover-bg);border-radius:3px}
+body[data-role="student"] .text .token.chosen.selection-partial{background:transparent;text-decoration:none}
+body[data-role="student"] .text .selection-partial .selected-source{background:var(--selection-bg);border-radius:3px;text-decoration:underline;text-decoration-color:var(--selection-line);text-underline-offset:5px}
+.bubble-note-chooser{display:block;margin:0 0 13px;font:600 11px/1.6 var(--sans);color:var(--green)}.bubble-note-chooser select{display:block;width:100%;max-width:100%;min-height:40px;margin-top:5px;padding:7px 9px;border:1px solid #b4c5b8;border-left:5px solid #a96720;border-radius:6px;background:#fffefb;color:var(--ink);font:400 14px/1.5 var(--sans)}.bubble-note-chooser[data-category="word"] select{border-left-color:#49749c}.bubble-note-chooser select:focus-visible{outline:2px solid var(--green);outline-offset:2px}

@@ -52,6 +52,18 @@ export function renderQuizAnswer(note,item={}){
  return (item.kind==='grammar'&&item.title?'<p class="quiz-answer-title">'+inlineEscape(item.title)+'</p>':'')+(source.reading?'<p class="quiz-answer-reading">読み：'+inlineEscape(source.reading)+'</p>':'')+sections.join('');
 }
 
+// 範囲が重なる解説を一つの選択対象にする。隣接するだけの語句は結合しない。
+export function studentNoteAt(notes,start,end=start+1){
+ return notes.filter(note=>note.start<=start&&note.end>=end).sort((a,b)=>(a.end-a.start)-(b.end-b.start)||a.id.localeCompare(b.id))[0]||null;
+}
+export function groupStudentNotes(notes){
+ const available=notes.filter(note=>note&&note.studentVisible!==false&&!['candidate','morph'].includes(note.analysis));
+ const ordered=available.slice().sort((a,b)=>a.start-b.start||b.end-a.end||a.id.localeCompare(b.id)),groups=[];
+ for(const note of ordered){const previous=groups[groups.length-1];if(previous&&note.start<previous.end){previous.end=Math.max(previous.end,note.end);previous.notes.push(note);}else groups.push({start:note.start,end:note.end,notes:[note]});}
+ for(const group of groups)group.notes.sort((a,b)=>(b.end-b.start)-(a.end-a.start)||a.start-b.start||a.id.localeCompare(b.id));
+ return groups;
+}
+
 export function startReader(books,services){
 'use strict';
 const $=id=>document.getElementById(id);
@@ -118,7 +130,13 @@ function chooseRange(start,end,{studentTap=false}={}){
  panelMode='note';const raw=current.text.slice(start,end),trimmed=raw.trim();if(!trimmed)return;
  start+=raw.indexOf(trimmed);end=start+trimmed.length;
  // 教員の選んだ範囲を、その範囲を含む既存の句法へ勝手に広げない。
- const matches=current.notes.filter(n=>isTeacher()?registeredNote(n)&&n.start===start&&n.end===end:studentNoteEnabled(n)&&n.start<=start&&n.end>=end).sort((a,b)=>(a.end-a.start)-(b.end-b.start)||Number(b.analysis==='morph')-Number(a.analysis==='morph'));
+ if(!isTeacher()){
+  const group=studentGroups().find(group=>group.start<=start&&group.end>=end);
+  if(!group){closeNote();return;}
+  const note=studentNoteAt(group.notes,start,end)||group.notes[0],same=active?.id===note.id;
+  choose(note,{reveal:!studentTap||same});return;
+ }
+ const matches=current.notes.filter(n=>registeredNote(n)&&n.start===start&&n.end===end).sort((a,b)=>(a.end-a.start)-(b.end-b.start)||Number(b.analysis==='morph')-Number(a.analysis==='morph'));
  if(matches.length){const note=matches[0],same=active?.id===note.id&&selected?.start===note.start&&selected?.end===note.end;choose(note,{reveal:!studentTap||same});}else if(!isTeacher())closeNote();else{active=null;selected={start,end};paintText();renderNote();}
 }
 function selectDOM(){const s=window.getSelection();if(!s||s.isCollapsed||!s.rangeCount)return false;const r=s.getRangeAt(0),text=$('text');if(!text.contains(r.startContainer)||!text.contains(r.endContainer))return false;const start=sourceBoundary(r.startContainer,r.startOffset,false),end=sourceBoundary(r.endContainer,r.endOffset,true);if(end<=start)return false;s.removeAllRanges();rangeSelectionHandled=true;chooseRange(start,end,{studentTap:!isTeacher()});return true;}
@@ -127,8 +145,11 @@ $('text').addEventListener('touchend',()=>setTimeout(selectDOM,100),{passive:tru
 document.addEventListener('selectionchange',()=>{const s=window.getSelection();if(s&&!s.isCollapsed&&$('text').contains(s.anchorNode)&&$('text').contains(s.focusNode))selectionPending=true;});let selectionPending=false,rangeSelectionHandled=false;
 $('text').addEventListener('pointerdown',()=>{rangeSelectionHandled=false;},{capture:true});
 // 速いダブルタップを要求せず、同じ解説の範囲をもう一度選んだときに開く。
-function activateStudentToken(token){const start=+token.dataset.start,end=+token.dataset.end,focused=document.activeElement===token;chooseRange(start,end,{studentTap:true});if(focused)$('text').querySelector('[data-start="'+start+'"][role="button"]')?.focus({preventScroll:true});}
-$('text').addEventListener('click',e=>{if(rangeSelectionHandled){rangeSelectionHandled=false;selectionPending=false;e.stopImmediatePropagation();return;}if(selectionPending){selectionPending=false;if(selectDOM()){e.stopImmediatePropagation();return;}if(selected)return;}if(isTeacher())return;const token=e.target.closest('[data-start][role="button"]');if(token)activateStudentToken(token);});
+function activateStudentToken(token,target=token){const start=+token.dataset.start,end=+token.dataset.end,source=target.closest('.source-range'),focused=document.activeElement===token;chooseRange(source?+source.dataset.rangeStart:start,source?+source.dataset.rangeEnd:end,{studentTap:true});if(focused)$('text').querySelector('[data-start="'+start+'"][role="button"]')?.focus({preventScroll:true});}
+$('text').addEventListener('click',e=>{if(rangeSelectionHandled){rangeSelectionHandled=false;selectionPending=false;e.stopImmediatePropagation();return;}if(selectionPending){selectionPending=false;if(selectDOM()){e.stopImmediatePropagation();return;}if(selected)return;}if(isTeacher())return;const token=e.target.closest('[data-start][role="button"]');if(token)activateStudentToken(token,e.target);});
+function clearTextHover(){for(const el of $('text').querySelectorAll('.hovered-source'))el.classList.remove('hovered-source');for(const el of $('text').querySelectorAll('[data-hover-category]'))delete el.dataset.hoverCategory;}
+$('text').addEventListener('pointermove',e=>{if(isTeacher()||e.pointerType==='touch')return;const token=e.target.closest('.token[role="button"]'),source=e.target.closest('.source-range');if(!token){clearTextHover();return;}const group=studentGroups().find(group=>group.start===+token.dataset.start),note=group&&(studentNoteAt(group.notes,source?+source.dataset.rangeStart:group.start,source?+source.dataset.rangeEnd:group.end)||group.notes[0]);clearTextHover();if(!note)return;token.dataset.hoverCategory=categoryFor(note);for(const cell of token.querySelectorAll('.source-range'))if(+cell.dataset.rangeStart>=note.start&&+cell.dataset.rangeEnd<=note.end)cell.classList.add('hovered-source');});
+$('text').addEventListener('pointerleave',clearTextHover);
 $('text').addEventListener('keyup',e=>{if(e.key==='Shift')selectDOM();});
 $('text').addEventListener('keydown',e=>{if(!isTeacher()&&(e.key==='Enter'||e.key===' ')){const t=e.target.closest('[data-start][role="button"]');if(t){e.preventDefault();activateStudentToken(t);}}});
 document.addEventListener('click',e=>{const book=e.target.closest('[data-book]');if(book){location.hash=(isTeacher()?'teacher&':'')+'work='+encodeURIComponent(book.dataset.book);return;}const note=e.target.closest('[data-note]');if(note){const n=current.notes.find(x=>x.id===note.dataset.note);if(n)choose(n);return;}if(e.target.closest('[data-close]'))e.target.closest('dialog').close();if(e.target.closest('#add-annotation')){if(!isTeacher()||!selected)return;$('annotation-selection').textContent='選択箇所：「'+current.text.slice(selected.start,selected.end)+'」';$('annotation-dialog').showModal();}});
@@ -299,21 +320,28 @@ function notesInRange(book,start,end){
  const units=notes.filter(n=>n.readingUnit&&registeredNote(n));
  return notes.filter(n=>n.readingUnit||n.studentVisible===true||!units.some(u=>n.start>=u.start&&n.end<=u.end));
 }
+function studentGroups(){const section=currentSection();return groupStudentNotes(notesInRange(current,section.start,section.end));}
+function alternativesFor(note){return studentGroups().find(group=>group.notes.some(option=>option.id===note?.id))?.notes||[];}
 function renderVerticalRange(book,start,end,interactive=true){
- const available=notesInRange(book,start,end);const cuts=new Set([start,end]);for(const n of available){cuts.add(n.start);cuts.add(n.end);}
- for(let pos=start;pos<end;pos++)if(/[、。「」『』\n]/.test(book.text[pos])){cuts.add(pos);cuts.add(pos+1);}
- if(interactive&&selected){if(selected.start>start&&selected.start<end)cuts.add(selected.start);if(selected.end>start&&selected.end<end)cuts.add(selected.end);}
+ const available=notesInRange(book,start,end),groups=isTeacher()?available:groupStudentNotes(available),cuts=new Set([start,end]);for(const group of groups){cuts.add(group.start);cuts.add(group.end);}
+ for(let pos=start;pos<end;pos++)if(/[、。「」『』\n]/.test(book.text[pos])&&(isTeacher()||!groups.some(group=>group.start<=pos&&group.end>pos))){cuts.add(pos);cuts.add(pos+1);}
+ if(isTeacher()&&interactive&&selected){if(selected.start>start&&selected.start<end)cuts.add(selected.start);if(selected.end>start&&selected.end<end)cuts.add(selected.end);}
  const ordered=[...cuts].sort((a,b)=>a-b),fragment=document.createDocumentFragment();
  for(let i=0;i<ordered.length-1;i++){
   const from=ordered[i],to=ordered[i+1],value=book.text.slice(from,to),token=document.createElement('span');
   token.className='token';token.dataset.start=from;token.dataset.end=to;
-  if(interactive&&selected&&to>selected.start&&from<selected.end)token.classList.add('chosen');
+  const chosen=interactive&&selected&&to>selected.start&&from<selected.end;
+  if(chosen){token.classList.add('chosen');if(!isTeacher()&&active){token.dataset.selectionCategory=categoryFor(active);if(from<selected.start||to>selected.end)token.classList.add('selection-partial');}}
   if(interactive&&active?.related){const related=book.notes.find(n=>n.id===active.related);if(related&&to>related.start&&from<related.end&&!token.classList.contains('chosen'))token.classList.add('related');}
   if(book.kunten){
    let offset=from;
    for(const char of value){
-    if(/[\s、。「」『』]/.test(char)){token.append(document.createTextNode(char));offset+=char.length;continue;}
-    const mark=book.kunten[offset]||{},cell=document.createElement('span');cell.className='kanbun-char';
+    if(/[\s、。「」『』]/.test(char)){
+     const last=token.lastElementChild;
+     if(!isTeacher()&&/[、。]/.test(char)&&last?.classList.contains('kanbun-char')){const advance=parseFloat(last.style.getPropertyValue('--cell-advance'))||1.25,punctuation=document.createElement('span');punctuation.className='kanbun-punctuation';punctuation.textContent=char;punctuation.style.top=advance+'em';last.style.setProperty('--cell-advance',(advance+1)+'em');last.append(punctuation);}else token.append(document.createTextNode(char));
+     offset+=char.length;continue;
+    }
+    const mark=book.kunten[offset]||{},cell=document.createElement('span');cell.className='kanbun-char source-range';cell.dataset.rangeStart=offset;cell.dataset.rangeEnd=offset+char.length;if(chosen&&offset>=selected.start&&offset<selected.end)cell.classList.add('selected-source');
     const base=document.createElement('span');base.className='source-letter';base.dataset.sourcePos=offset;base.textContent=char;cell.append(base);
     let advance=1.25;
     if(mark.okuri||mark.reading){
@@ -331,8 +359,11 @@ function renderVerticalRange(book,start,end,interactive=true){
     cell.style.setProperty('--cell-advance',advance+'em');
     token.append(cell);offset+=char.length;
    }
+  }else if(!isTeacher()){
+   const bounds=[...new Set([from,to,...available.flatMap(note=>[note.start,note.end]).filter(pos=>pos>from&&pos<to)])].sort((a,b)=>a-b);
+   for(let part=0;part<bounds.length-1;part++){const left=bounds[part],right=bounds[part+1],span=document.createElement('span');span.className='source-range';span.dataset.rangeStart=left;span.dataset.rangeEnd=right;span.textContent=book.text.slice(left,right);if(chosen&&left>=selected.start&&right<=selected.end)span.classList.add('selected-source');token.append(span);}
   }else token.textContent=value;
-  if(interactive&&!isTeacher()&&available.some(note=>note.start<=from&&note.end>=to)&&value.trim()&&!/^[、。「」『』\s]+$/.test(value)){const chosen=!!selected&&to>selected.start&&from<selected.end;token.tabIndex=0;token.setAttribute('role','button');token.setAttribute('aria-label',value.trim()+'の解説');token.setAttribute('aria-pressed',String(chosen));token.setAttribute('aria-expanded',String(chosen&&studentExplanationOpen));token.setAttribute('aria-haspopup','dialog');token.setAttribute('aria-controls','explanation');}
+  if(interactive&&!isTeacher()&&groups.some(group=>group.start===from&&group.end===to)&&value.trim()&&!/^[、。「」『』\s]+$/.test(value)){const chosen=!!selected&&to>selected.start&&from<selected.end;token.tabIndex=0;token.setAttribute('role','button');token.setAttribute('aria-label',value.trim()+'の解説');token.setAttribute('aria-pressed',String(chosen));token.setAttribute('aria-expanded',String(chosen&&studentExplanationOpen));token.setAttribute('aria-haspopup','dialog');token.setAttribute('aria-controls','explanation');}
   // 句読点だけが次の列の先頭に送られないよう、直前の字と組む。
   const lastCell=fragment.lastChild?.lastElementChild;
   if(book.kunten&&/^[、。]+$/.test(value)&&lastCell?.classList.contains('kanbun-char')){
@@ -421,7 +452,7 @@ function renderNote(){
  panel.classList.toggle('reading-bubble',popup);
  document.querySelector('.workspace').classList.toggle('has-explanation',false);
  if(!popup){panel.style.removeProperty('left');panel.style.removeProperty('top');panel.style.removeProperty('width');panel.removeAttribute('role');if(waiting){panel.hidden=true;$('note').replaceChildren();return;}renderLegacyNote();return;}
- const key=current.id+'|'+selected.start+'|'+selected.end;
+ const key=current.id+'|'+selected.start+'|'+selected.end+'|'+(active?.id||'');
  if(key!==bubbleKey){bubbleKey=key;bubbleExpanded=false;bubblePage=0;}
  panel.hidden=false;panel.setAttribute('role','dialog');panel.setAttribute('aria-label','選択した語句の解説');
  $('panel-label').textContent=bubbleExpanded?'詳しい解説':'語句の解説';$('note-close').setAttribute('aria-label','解説を閉じる');
@@ -447,9 +478,11 @@ function renderNote(){
   if(words.length)for(const word of words)parts.push({label:word.quote,text:word.pos+(word.form?'・'+word.form:'')+'。'+word.meaning});
   else parts.push({text:isTeacher()?'この範囲に解説を登録できます。':'この範囲に対応する解説は、まだ登録されていません。'});
  }
- const width=Math.min(364,innerWidth-24),height=Math.max(140,Math.min(280,innerHeight-260));
+ const options=!isTeacher()&&active?alternativesFor(active):[];
+ const chooser=options.length>1?'<label class="bubble-note-chooser" data-category="'+categoryFor(active)+'">この箇所の解説（'+options.length+'件）<select id="bubble-note-choice" aria-label="表示する解説">'+options.map(note=>'<option value="'+esc(note.id)+'"'+(note.id===active.id?' selected':'')+'>'+esc(kindName(categoryFor(note))+'：'+note.quote)+'</option>').join('')+'</select></label>':'';
+ const width=Math.min(364,innerWidth-24),height=Math.max(140,Math.min(280,innerHeight-(chooser?330:260)));
  panel.style.width=width+'px';
- $('note').innerHTML='<div class="bubble-copy" style="height:'+height+'px"></div><div class="bubble-pager" hidden></div><div class="bubble-actions">'+(active?'<button type="button" class="btn small" id="bubble-detail" aria-expanded="'+bubbleExpanded+'">'+(bubbleExpanded?'要点に戻る':'詳しく見る')+'</button>':'')+(active?reviewActions():isTeacher()?'<button class="btn small" id="add-annotation">この箇所に解説を登録</button>':'')+'</div>';
+ $('note').innerHTML=chooser+'<div class="bubble-copy" style="height:'+height+'px"></div><div class="bubble-pager" hidden></div><div class="bubble-actions">'+(active?'<button type="button" class="btn small" id="bubble-detail" aria-expanded="'+bubbleExpanded+'">'+(bubbleExpanded?'要点に戻る':'詳しく見る')+'</button>':'')+(active?reviewActions():isTeacher()?'<button class="btn small" id="add-annotation">この箇所に解説を登録</button>':'')+'</div>';
  const richParts=parts.map(part=>{if(part.type==='title'||part.type==='reading')return part;const parsed=parseInline(part.text);return {...part,text:parsed.text,emphasis:parsed.runs.filter(run=>run.bold||run.red)};});
  const copy=panel.querySelector('.bubble-copy'),pages=paginateBubble(richParts,copy);
  bubblePage=Math.min(bubblePage,pages.length-1);copy.replaceChildren(bubbleFragment(pages[bubblePage]));
@@ -509,6 +542,7 @@ document.addEventListener('pointerdown',e=>{
  if(!$('explanation').contains(e.target)&&!$('text').contains(e.target))closeNote();
 });
 $('text').addEventListener('click',e=>{if(!e.target.closest('.token[role="button"]')&&selected)closeNote();});
+document.addEventListener('change',e=>{if(isTeacher()||e.target.id!=='bubble-note-choice')return;const note=alternativesFor(active).find(note=>note.id===e.target.value);if(note){choose(note);$('bubble-note-choice')?.focus({preventScroll:true});}});
 document.addEventListener('click',e=>{
  if(e.target.closest('#bubble-detail')){bubbleExpanded=!bubbleExpanded;bubblePage=0;renderNote();$('bubble-detail')?.focus({preventScroll:true});}
  if(e.target.closest('.bubble-next,.bubble-prev')){bubblePage+=e.target.closest('.bubble-next')?1:-1;renderNote();$('explanation').querySelector('.bubble-next:not(:disabled),.bubble-prev:not(:disabled)')?.focus({preventScroll:true});}
