@@ -1,5 +1,5 @@
 const SCOPE=new URL(self.registration.scope).pathname;
-const VERSION='935c03e4de4b2ba4';
+const VERSION='a219e6ec98ae212c';
 const ASSETS='shirube-assets:'+SCOPE+':'+VERSION;
 const DATA='shirube-work-data-v1:'+SCOPE;
 const FILES=['./','assets/app.js','assets/app.css','assets/bootstrap.js','assets/learner-storage.js','assets/student-data.js'].map(path=>{const url=new URL(path,self.registration.scope);if(path.startsWith('assets/'))url.searchParams.set('v',VERSION);return url.href;});
